@@ -185,7 +185,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - Node lifecycle: stop() → setTimeout(disconnect, 100) in cleanupVoice and the looper
 - on air: one click sends mk-1's master (after the limiter) to mk-air, no mic; end takes two presses, as in mk-2 and mk-air. MK1.air.start({name}) / stop() / status() for n0body's page
 - mk-1.html?embed (inside a frame) shows only the console: n0body's page brings the header, the lamp and the footer
-- MK1 additions, all optional: synth.play(note, duration, velocity), drums.hit(pad, velocity), drums.setTune / setDecay, sequencer.setAccent / setNote(step, note, steps) / getNote / setSwing / getSwing (steps: how long a keys-row note is held, half a step by default). fx.setFilter keeps its linear 100–20000 Hz meaning
+- MK1 additions, all optional: synth.play(note, duration, velocity), drums.hit(pad, velocity), drums.setTune / setDecay, sequencer.setAccent / setNote(step, note, steps) / getNote / setSwing / getSwing (steps: how long a keys-row note is held, half a step by default, up to 64). fx.setFilter keeps its linear 100–20000 Hz meaning
 - MK1.master.listen(fn) → stop(): fn gets { t, rms, peak, low, high, quiet, onsets } twice a second from listener-processor.js, fed after the limiter and the ceiling. The node is created on the first call and has no output; someone playing mk-1 by hand never loads it
 
 **mk-2**

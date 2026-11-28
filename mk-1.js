@@ -3638,13 +3638,14 @@ window.MK1 = (function() {
                 updatePatternCount();
             },
 
-            // the keys row: note like 'C4', or null to clear the step. steps (optional, 0.25–16) is how long it is held
+            // the keys row: note like 'C4', or null to clear the step. steps (optional, 0.25–64) is how long it is held:
+            // a note may ring past the bar it starts in
             setNote: function(step, note, steps) {
                 if (!isValidStep(step)) return;
                 const freq = note ? noteFrequencies[note] : null;
                 if (note && !freq) return;
                 sequencerSteps.keys[step - 1] = freq ? freqMidi(freq) : null;
-                keyLengths[step - 1] = freq && typeof steps === 'number' ? clamp(steps, 0.25, 16) : 0.5;
+                keyLengths[step - 1] = freq && typeof steps === 'number' ? clamp(steps, 0.25, 64) : 0.5;
                 const stepEl = document.querySelector(`.step[data-drum="keys"][data-index="${step - 1}"]`);
                 if (stepEl) paintStep(stepEl, sequencerSteps.keys[step - 1]);
                 updatePatternCount();
