@@ -92,7 +92,7 @@
             </section>
             <section class="knowhow-section">
                 <h2 class="knowhow-title">sound</h2>
-                <p>a synth with drums. 8 pads, 9 waves, 16 steps, 4 loops, mic in. nothing kept on a server.</p>
+                <p>a synth with drums. 8 pads, 9 waves, 8 sounds, 16 steps, 4 loops, mic in. nothing kept on a server.</p>
             </section>
             <section class="knowhow-section">
                 <h2 class="knowhow-title">who</h2>
@@ -238,8 +238,18 @@
             <!-- Wave + Keys -->
             <div class="console-col">
                 <div class="module module-wave">
-                    <div class="module-header">
+                    <div class="module-header module-header-row">
                         <h2 class="module-title">wave</h2>
+                        <div class="sounds" role="group" aria-label="sounds">
+                            <button class="sound-btn" type="button" data-sound="pad" aria-pressed="false">pad</button>
+                            <button class="sound-btn" type="button" data-sound="keys" aria-pressed="false">keys</button>
+                            <button class="sound-btn" type="button" data-sound="bass" aria-pressed="false">bass</button>
+                            <button class="sound-btn" type="button" data-sound="sub" aria-pressed="false">sub</button>
+                            <button class="sound-btn" type="button" data-sound="lead" aria-pressed="false">lead</button>
+                            <button class="sound-btn" type="button" data-sound="pluck" aria-pressed="false">pluck</button>
+                            <button class="sound-btn" type="button" data-sound="voice" aria-pressed="false">voice</button>
+                            <button class="sound-btn" type="button" data-sound="air" aria-pressed="false">air</button>
+                        </div>
                     </div>
                     <div class="visualizer">
                         <canvas id="viz" aria-label="Audio waveform visualization" role="img"></canvas>

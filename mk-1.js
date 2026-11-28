@@ -206,6 +206,8 @@ let keyResonance = 2;
 let keyOpen = 1;
 let lastKeyFreq = 0;
 let lastKeyTime = -1;
+let currentSound = null;
+let applyingSound = false;
 let pitchBend = null;
 let vibratoDepth = null;
 // two seconds of noise, looped by a held noise note
@@ -2735,6 +2737,56 @@ function applyOpen(v) {
     apply(slider.value / 100);
 });
 
+// Sounds: a few starting points for the keys. Each one is a wave and a position for the sliders already on screen
+// (attack and release in ms, the rest in %), so choosing one shows what it is made of and any of it can be moved.
+// A first pass, written from what makes a plain synth sound alive and not yet tuned by ear
+const SOUNDS = {
+    pad:   { wave: 'sawtooth', attack: 380, release: 1600, glide: 0,  reso: 20, open: 35, move: 45, duck: 35 },
+    keys:  { wave: 'triangle', attack: 4,   release: 600,  glide: 0,  reso: 13, open: 65, move: 10, duck: 0 },
+    bass:  { wave: 'pulse',    attack: 4,   release: 160,  glide: 12, reso: 30, open: 30, move: 0,  duck: 0 },
+    sub:   { wave: 'sine',     attack: 12,  release: 260,  glide: 8,  reso: 5,  open: 20, move: 0,  duck: 0 },
+    lead:  { wave: 'square',   attack: 8,   release: 240,  glide: 18, reso: 35, open: 70, move: 15, duck: 20 },
+    pluck: { wave: 'string',   attack: 0,   release: 900,  glide: 0,  reso: 13, open: 70, move: 0,  duck: 0 },
+    voice: { wave: 'formant',  attack: 60,  release: 500,  glide: 24, reso: 13, open: 60, move: 25, duck: 20 },
+    air:   { wave: 'noise',    attack: 300, release: 1300, glide: 0,  reso: 60, open: 50, move: 70, duck: 40 }
+};
+const SOUND_SLIDERS = ['attack', 'release', 'glide', 'reso', 'open', 'move', 'duck'];
+
+function markSound(name) {
+    currentSound = name;
+    document.querySelectorAll('.sound-btn').forEach(b => {
+        const on = b.dataset.sound === name;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+}
+
+// a sound stops being that sound as soon as one of its parts is moved
+function clearSound() {
+    if (!applyingSound && currentSound) markSound(null);
+}
+
+function applySound(name) {
+    const sound = SOUNDS[name];
+    if (!sound) return false;
+    applyingSound = true;
+    customSelectInstances.waveType.value = sound.wave;
+    SOUND_SLIDERS.forEach(id => {
+        const slider = document.getElementById(id);
+        slider.value = sound[id];
+        slider.dispatchEvent(new Event('input'));
+    });
+    applyingSound = false;
+    markSound(name);
+    return true;
+}
+
+document.querySelectorAll('.sound-btn').forEach(btn => {
+    btn.addEventListener('click', () => applySound(btn.dataset.sound));
+});
+// only a hand on the slider: the page also re-sends every slider's value when the audio starts, which moves nothing
+SOUND_SLIDERS.forEach(id => document.getElementById(id).addEventListener('input', e => { if (e.isTrusted) clearSound(); }));
+
 document.getElementById('swing').addEventListener('input', function() {
     swing = this.value / 100;
     document.getElementById('swingVal').textContent = this.value + '%';
@@ -2890,6 +2942,7 @@ waveGridBtns.forEach(btn => {
         waveGridBtns.forEach(b => b.classList.remove('selected'));
         btn.classList.add('selected');
         waveTypeElement.dataset.value = btn.dataset.value;
+        clearSound();
     });
 });
 customSelectInstances.waveType = {
@@ -2902,6 +2955,7 @@ customSelectInstances.waveType = {
             waveGridBtns.forEach(b => b.classList.remove('selected'));
             btn.classList.add('selected');
             waveTypeElement.dataset.value = newValue;
+            clearSound();
         }
     }
 };
@@ -3663,6 +3717,22 @@ window.MK1 = (function() {
                 releaseSynthVoices();
             },
 
+            // One of the sounds on screen, by name: a wave and a position for the keys' sliders. getSounds lists them,
+            // getSound gives the one in use (null once any of its parts has been moved) with where the sliders are now
+            setSound: function(name) {
+                return applySound(String(name).toLowerCase());
+            },
+
+            getSounds: function() {
+                return Object.keys(SOUNDS);
+            },
+
+            getSound: function() {
+                const now = { name: currentSound, wave: document.getElementById('waveType').dataset.value };
+                SOUND_SLIDERS.forEach(id => { now[id] = parseInt(document.getElementById(id).value); });
+                return now;
+            },
+
             setWaveform: function(type) {
                 const internalType = waveformMap[type];
                 if (!internalType) return;
@@ -3673,6 +3743,7 @@ window.MK1 = (function() {
             },
 
             setAttack: function(value) {
+                clearSound();
                 // 0-1 maps to 0-500ms
                 const ms = Math.round(clamp(value, 0, 1) * 500);
                 attackTime = ms;
@@ -3686,6 +3757,7 @@ window.MK1 = (function() {
 
             // 0-1: how long a note takes to slide from the one before it (0-500 ms). 0 is no glide
             setGlide: function(value) {
+                clearSound();
                 const v = clamp(value, 0, 1);
                 document.getElementById('glide').value = Math.round(v * 100);
                 applyGlide(v);
@@ -3693,6 +3765,7 @@ window.MK1 = (function() {
 
             // 0-1: how sharply each note's filter rings. 0.13 is what every note had before
             setResonance: function(value) {
+                clearSound();
                 const v = clamp(value, 0, 1);
                 document.getElementById('reso').value = Math.round(v * 100);
                 applyReso(v);
@@ -3700,12 +3773,14 @@ window.MK1 = (function() {
 
             // 0-1: how far each note's filter opens with its attack. 0.5 is what every note had before; 0 stays closed
             setOpen: function(value) {
+                clearSound();
                 const v = clamp(value, 0, 1);
                 document.getElementById('open').value = Math.round(v * 100);
                 applyOpen(v);
             },
 
             setRelease: function(value) {
+                clearSound();
                 // 0-1 maps to 50-2000ms
                 const ms = Math.round(50 + clamp(value, 0, 1) * 1950);
                 releaseTime = ms;
@@ -3899,6 +3974,7 @@ window.MK1 = (function() {
 
             // 0-1: how far the keys step back each time the kick lands
             setDuck: function(value) {
+                clearSound();
                 const v = clamp(value, 0, 1);
                 document.getElementById('duck').value = Math.round(v * 100);
                 applyDuck(v);
@@ -3906,6 +3982,7 @@ window.MK1 = (function() {
 
             // 0-1: a slow swing of every note's filter, once every four bars at the tempo
             setMove: function(value) {
+                clearSound();
                 const v = clamp(value, 0, 1);
                 document.getElementById('move').value = Math.round(v * 100);
                 applyMove(v);
