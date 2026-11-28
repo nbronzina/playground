@@ -3934,14 +3934,38 @@ window.MK1 = (function() {
                 return isRecording || isOverdub;
             },
 
-            // Play a specific slot
-            play: function(slot) {
+            // Play a specific slot. time (optional): an exact moment on the audio clock, usually a bar line from
+            // MK1.sequencer.timeOf(1), so the loop comes in with the pattern
+            play: function(slot, time) {
                 const normalizedSlot = this._normalizeSlot(slot);
                 if (!normalizedSlot) return;
 
                 initSystem();
-                startSlot(normalizedSlot, audioContext.currentTime);
+                startSlot(normalizedSlot, typeof time === 'number' && audioContext ? Math.max(time, audioContext.currentTime) : audioContext.currentTime);
                 updateSlotUI();
+            },
+
+            // Records exactly `bars` bars (1-8) of what is sounding into a slot, from the next bar line of the running
+            // pattern to another: a loop that fits the pattern to the sample. Resolves true once the take is in the slot,
+            // false when there is nothing to lean on (sequencer stopped, no recorder, a recording under way)
+            capture: function(slot, bars) {
+                const key = this._normalizeSlot(slot);
+                if (!key || !isPlaying || !audioContext || !recorder || isRecording || isOverdub) return Promise.resolve(false);
+
+                const stepLength = 60 / parseInt(document.getElementById('tempo').value) / 4;
+                let start = nextStepTime + ((16 - currentStep) % 16) * stepLength;
+                if (start < audioContext.currentTime + 0.01) start += 16 * stepLength;
+                const count = clamp(Math.round(bars) || 1, 1, 8);
+                const frames = Math.round(count * 16 * stepLength * audioContext.sampleRate);
+
+                clearSlot(key);
+                const id = recordFrom(start);
+                if (!id) return Promise.resolve(false);
+                return recordFor(id, frames).then(take => {
+                    if (!take) return false;
+                    setSlotAudio(key, take, take.length);
+                    return true;
+                });
             },
 
             // Play all slots with content
@@ -3952,12 +3976,21 @@ window.MK1 = (function() {
                 updateSlotUI();
             },
 
-            // Stop a specific slot
-            stop: function(slot) {
+            // Stop a specific slot. time (optional): an exact moment on the audio clock, so a loop can leave on a bar line
+            stop: function(slot, time) {
                 const normalizedSlot = this._normalizeSlot(slot);
                 if (!normalizedSlot) return;
 
-                stopSlot(normalizedSlot);
+                const playback = loopSlots[normalizedSlot].playback;
+                if (typeof time === 'number' && playback && playback.source && time > audioContext.currentTime) {
+                    const source = playback.source;
+                    loopSlots[normalizedSlot].playback = null;
+                    loopSlots[normalizedSlot].isPlaying = false;
+                    source.stop(time);
+                    setTimeout(() => source.disconnect(), (time - audioContext.currentTime) * 1000 + 100);
+                } else {
+                    stopSlot(normalizedSlot);
+                }
                 updateSlotUI();
             },
 
