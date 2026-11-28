@@ -120,6 +120,26 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
         this.rate = new Float32Array(8).fill(sampleRate);
         this.decay = new Float32Array(8).fill(1);
         this.natural = new Float32Array([0.6, 0.2, 0.1, 0.25, 0.45, 0.15, 1.1, 0.1]);
+
+        // A second voice for every pad, built the way the first analogue drum machines built theirs: a kick that
+        // is one oscillator ringing down, a snare of two fixed tones and a snap of noise, hats and cymbal from six
+        // square waves through band-pass filters, a clap of three quick bursts and a tail, a tom that barely bends,
+        // a cowbell of two pulse waves, and claves. alt[v] picks it for the next hit; live[v] is what the hit that
+        // is sounding was started as
+        this.alt = new Uint8Array(8);
+        this.live = new Uint8Array(8);
+        this.naturalB = new Float32Array([1.2, 0.3, 0.1, 0.35, 0.55, 0.4, 1.5, 0.12]);
+        // set so a hit of the second voice is about as loud as a hit of the first, measured over its first 60 ms
+        this.gainB = new Float32Array([1.3, 1.35, 2.8, 0.85, 0.9, 0.85, 3.5, 0.4]);
+        this.sixF = new Float32Array([205.3, 304.4, 369.6, 522.7, 540, 800]);
+        this.kickB = { ph: 0, lp: this._mkF() };
+        this.snareB = { p1: 0, p2: 0, ni: 0, hp: this._mkF(), lp: this._mkF() };
+        this.hatB = { ph: new Float32Array(6), bp: this._mkF(), hp: this._mkF() };
+        this.clapB = { ni: 0, bp: this._mkF() };
+        this.tomB = { ph: 0, ni: 0, lp: this._mkF() };
+        this.bellB = { p1: 0, p2: 0, bp: this._mkF() };
+        this.cymbalB = { ph: new Float32Array(6), lo: this._mkF(), hi: this._mkF(), hp: this._mkF() };
+        this.claveB = { ph: 0 };
         this.fs = sampleRate;
         const pan = [0, 0, 0.35, -0.15, -0.3, -0.4, 0.25, 0.2];
         this.panL = new Float32Array(8);
@@ -137,6 +157,7 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
                 if (sv === undefined) return;
                 if (typeof d.tune === 'number') this.ratio[sv] = Math.pow(2, Math.max(-12, Math.min(12, d.tune)) / 12);
                 if (typeof d.decay === 'number') this.decay[sv] = Math.max(0.1, Math.min(1, d.decay));
+                if (typeof d.variant === 'number') this.alt[sv] = d.variant ? 1 : 0;
                 return;
             }
             if (d.type !== 'trigger') return;
@@ -180,7 +201,7 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
         this._render(v, s, 0, n);
         if (this.decay[v] < 1) {
             const sr = this.rate[v];
-            const end = this.decay[v] * this.natural[v] * (v === 2 ? this.hihat.len : 1);
+            const end = this.decay[v] * (this.live[v] ? this.naturalB[v] : this.natural[v]) * (v === 2 ? this.hihat.len : 1);
             const open = 0.6 * end;
             for (let i = 0; i < n; i++) {
                 const t = (t0 + i) / sr;
@@ -202,6 +223,10 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
     }
 
     _render(v, out, o, n) {
+        if (this.live[v]) {
+            this._renderB(v, out, o, n);
+            return;
+        }
         switch (v) {
             case 0: this._renderKick(out, o, n); break;
             case 1: this._renderSnare(out, o, n); break;
@@ -303,6 +328,11 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
         const index = this.voiceIndex[key];
         this.rate[index] = sampleRate / this.ratio[index];
         this.fs = this.rate[index];
+        this.live[index] = this.alt[index];
+        if (this.live[index]) {
+            this._trigB(index);
+            return;
+        }
 
         switch (key) {
             case 'kick':
@@ -886,6 +916,203 @@ class DrumEngineProcessor extends AudioWorkletProcessor {
 
         r.t += n;
         if (r.t / sr >= 0.1) r.on = false;
+    }
+
+    // ========= The second set of voices =========
+
+    _trigB(v) {
+        switch (v) {
+            case 0:
+                this.kickB.ph = 0;
+                this._lpCoef(this.kickB.lp, 1500, 0.7);
+                this._rstF(this.kickB.lp);
+                break;
+            case 1:
+                this.snareB.p1 = this.snareB.p2 = 0;
+                this.snareB.ni = (Math.random() * this.nLen) | 0;
+                this._hpCoef(this.snareB.hp, 1800, 0.7);
+                this._rstF(this.snareB.hp);
+                this._lpCoef(this.snareB.lp, 9000, 0.7);
+                this._rstF(this.snareB.lp);
+                break;
+            case 2:
+                for (let i = 0; i < 6; i++) this.hatB.ph[i] = Math.random();
+                this._bpCoef(this.hatB.bp, 7100, 2.5);
+                this._rstF(this.hatB.bp);
+                this._hpCoef(this.hatB.hp, 7000, 0.7);
+                this._rstF(this.hatB.hp);
+                break;
+            case 3:
+                this.clapB.ni = (Math.random() * this.nLen) | 0;
+                this._bpCoef(this.clapB.bp, 1100, 2.2);
+                this._rstF(this.clapB.bp);
+                break;
+            case 4:
+                this.tomB.ph = 0;
+                this.tomB.ni = (Math.random() * this.nLen) | 0;
+                this._lpCoef(this.tomB.lp, 400, 0.7);
+                this._rstF(this.tomB.lp);
+                break;
+            case 5:
+                this.bellB.p1 = this.bellB.p2 = 0;
+                this._bpCoef(this.bellB.bp, 2640, 1.2);
+                this._rstF(this.bellB.bp);
+                break;
+            case 6:
+                for (let i = 0; i < 6; i++) this.cymbalB.ph[i] = Math.random();
+                this._bpCoef(this.cymbalB.lo, 3440, 4);
+                this._rstF(this.cymbalB.lo);
+                this._bpCoef(this.cymbalB.hi, 7100, 2);
+                this._rstF(this.cymbalB.hi);
+                this._hpCoef(this.cymbalB.hp, 6500, 0.7);
+                this._rstF(this.cymbalB.hp);
+                break;
+            case 7:
+                this.claveB.ph = 0;
+                break;
+        }
+    }
+
+    _renderB(v, out, o, n) {
+        const voice = this.voices[v], sr = this.rate[v], dt = 1 / sr;
+        const len = this.naturalB[v] * (v === 2 ? voice.len : 1);
+        const g = this.gainB[v];
+        const nb = this.nBuf, nl = this.nLen;
+        let t = voice.t / sr;
+
+        switch (v) {
+            // one oscillator ringing down: a blip of pitch as it is struck, then it sinks a little as it fades
+            case 0: {
+                const k = this.kickB;
+                let ph = k.ph;
+                for (let i = 0; i < n; i++) {
+                    const f = 50 * (1 - 0.05 * (t < 0.8 ? t / 0.8 : 1)) + 120 * Math.exp(-t / 0.007);
+                    const click = t < 0.006 ? this._filt(k.lp, t < 0.001 ? 1 : 0) : 0;
+                    const fade = t > len - 0.1 ? Math.max(0, (len - t) / 0.1) : 1;
+                    out[o + i] += Math.tanh((Math.sin(TWO_PI * ph) * Math.exp(-t / 0.26) * 1.25 + click * 0.5) * 1.3) * fade * g;
+                    ph += f * dt;
+                    t += dt;
+                }
+                k.ph = ph - Math.floor(ph);
+                break;
+            }
+            // two fixed tones an octave apart, and a snap of high noise over them
+            case 1: {
+                const s = this.snareB;
+                let p1 = s.p1, p2 = s.p2, ni = s.ni;
+                for (let i = 0; i < n; i++) {
+                    const tones = Math.sin(TWO_PI * p1) * Math.exp(-t / 0.05) * 0.55 + Math.sin(TWO_PI * p2) * Math.exp(-t / 0.03) * 0.3;
+                    const snap = this._filt(s.lp, this._filt(s.hp, nb[ni % nl])) * Math.exp(-t / 0.06) * 0.75;
+                    const fade = t > len - 0.03 ? Math.max(0, (len - t) / 0.03) : 1;
+                    out[o + i] += (tones + snap) * fade * g;
+                    p1 += 238 * dt;
+                    p2 += 476 * dt;
+                    ni++;
+                    t += dt;
+                }
+                s.p1 = p1 - Math.floor(p1);
+                s.p2 = p2 - Math.floor(p2);
+                s.ni = ni;
+                break;
+            }
+            // six square waves that share no harmonics, heard only through a narrow band up high
+            case 2: {
+                const h = this.hatB, ph = h.ph, fr = this.sixF;
+                const tau = 0.014 * voice.len;
+                for (let i = 0; i < n; i++) {
+                    let mix = 0;
+                    for (let j = 0; j < 6; j++) {
+                        mix += (ph[j] - Math.floor(ph[j])) < 0.5 ? 1 : -1;
+                        ph[j] += fr[j] * dt;
+                    }
+                    out[o + i] += this._filt(h.hp, this._filt(h.bp, mix / 6)) * Math.exp(-t / tau) * g;
+                    t += dt;
+                }
+                for (let j = 0; j < 6; j++) ph[j] -= Math.floor(ph[j]);
+                break;
+            }
+            // three quick bursts of band-passed noise, then a tail
+            case 3: {
+                const c = this.clapB;
+                let ni = c.ni;
+                for (let i = 0; i < n; i++) {
+                    const env = t < 0.0315 ? Math.exp(-(t % 0.0105) / 0.004) : 0.8 * Math.exp(-(t - 0.0315) / 0.07);
+                    const fade = t > len - 0.03 ? Math.max(0, (len - t) / 0.03) : 1;
+                    out[o + i] += this._filt(c.bp, nb[ni % nl]) * env * fade * g;
+                    ni++;
+                    t += dt;
+                }
+                c.ni = ni;
+                break;
+            }
+            // a tom that barely bends, with a breath of low noise
+            case 4: {
+                const m = this.tomB;
+                let ph = m.ph, ni = m.ni;
+                for (let i = 0; i < n; i++) {
+                    const f = 150 * (1 + 0.3 * Math.exp(-t / 0.025));
+                    const fade = t > len - 0.05 ? Math.max(0, (len - t) / 0.05) : 1;
+                    out[o + i] += (Math.sin(TWO_PI * ph) * Math.exp(-t / 0.12) + this._filt(m.lp, nb[ni % nl]) * Math.exp(-t / 0.06) * 0.25) * fade * g;
+                    ph += f * dt;
+                    ni++;
+                    t += dt;
+                }
+                m.ph = ph - Math.floor(ph);
+                m.ni = ni;
+                break;
+            }
+            // cowbell: two pulse waves a little more than a fifth apart, a hard knock and a longer ring
+            case 5: {
+                const b = this.bellB;
+                let p1 = b.p1, p2 = b.p2;
+                for (let i = 0; i < n; i++) {
+                    const pair = ((p1 - Math.floor(p1)) < 0.5 ? 1 : -1) + ((p2 - Math.floor(p2)) < 0.5 ? 1 : -1);
+                    const env = 0.65 * Math.exp(-t / 0.007) + 0.35 * Math.exp(-t / 0.1);
+                    const fade = t > len - 0.03 ? Math.max(0, (len - t) / 0.03) : 1;
+                    out[o + i] += this._filt(b.bp, pair * 0.5) * env * fade * g;
+                    p1 += 587 * dt;
+                    p2 += 845 * dt;
+                    t += dt;
+                }
+                b.p1 = p1 - Math.floor(p1);
+                b.p2 = p2 - Math.floor(p2);
+                break;
+            }
+            // the same six squares as the hat, through two bands: the lower one dies first
+            case 6: {
+                const c = this.cymbalB, ph = c.ph, fr = this.sixF;
+                for (let i = 0; i < n; i++) {
+                    let mix = 0;
+                    for (let j = 0; j < 6; j++) {
+                        mix += (ph[j] - Math.floor(ph[j])) < 0.5 ? 1 : -1;
+                        ph[j] += fr[j] * dt;
+                    }
+                    mix /= 6;
+                    const low = this._filt(c.lo, mix) * Math.exp(-t / 0.25) * 0.5;
+                    const high = this._filt(c.hp, this._filt(c.hi, mix)) * Math.exp(-t / 0.42);
+                    const fade = t > len - 0.1 ? Math.max(0, (len - t) / 0.1) : 1;
+                    out[o + i] += (low + high) * fade * g;
+                    t += dt;
+                }
+                for (let j = 0; j < 6; j++) ph[j] -= Math.floor(ph[j]);
+                break;
+            }
+            // claves: one high tone, gone almost at once
+            case 7: {
+                const c = this.claveB;
+                let ph = c.ph;
+                for (let i = 0; i < n; i++) {
+                    out[o + i] += Math.sin(TWO_PI * ph) * Math.exp(-t / 0.014) * g;
+                    ph += 2500 * dt;
+                    t += dt;
+                }
+                c.ph = ph - Math.floor(ph);
+                break;
+            }
+        }
+
+        voice.t += n;
+        if (voice.t / sr >= len) voice.on = false;
     }
 
     // ========= Main process =========

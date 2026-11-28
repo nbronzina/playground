@@ -2092,17 +2092,23 @@ document.getElementById('micBtn').addEventListener('click', toggleMic);
 
 // Tune and decay act on the last pad played by hand; the engine keeps them per pad
 const padSettings = {};
-['kick', 'snare', 'hihat', 'clap', 'tom1', 'perc', 'cymbal', 'rim'].forEach(d => { padSettings[d] = { tune: 0, decay: 1 }; });
+['kick', 'snare', 'hihat', 'clap', 'tom1', 'perc', 'cymbal', 'rim'].forEach(d => { padSettings[d] = { tune: 0, decay: 1, voice: 0 }; });
 let selectedPad = 'kick';
 const PAD_NAMES = { kick: 'kick', snare: 'snare', hihat: 'hat', clap: 'clap', tom1: 'tom', perc: 'perc', cymbal: 'cymbal', rim: 'rim' };
+// every pad has a second voice, built the way the first analogue drum machines built theirs. Where it is a
+// different instrument the pad says so
+const PAD_NAMES_B = { kick: 'boom', snare: 'snap', hihat: 'hat', clap: 'clap', tom1: 'tom', perc: 'bell', cymbal: 'cymbal', rim: 'clave' };
+function padName(drum) {
+    return (padSettings[drum].voice ? PAD_NAMES_B : PAD_NAMES)[drum];
+}
 
 function sendPad(drum) {
-    if (window.drumEngine) window.drumEngine.port.postMessage({ type: 'set', voice: drum, tune: padSettings[drum].tune, decay: padSettings[drum].decay });
+    if (window.drumEngine) window.drumEngine.port.postMessage({ type: 'set', voice: drum, tune: padSettings[drum].tune, decay: padSettings[drum].decay, variant: padSettings[drum].voice });
 }
 
 function showPad() {
     const settings = padSettings[selectedPad];
-    document.getElementById('padName').textContent = PAD_NAMES[selectedPad];
+    document.getElementById('padName').textContent = padName(selectedPad);
     document.getElementById('padTune').value = settings.tune;
     document.getElementById('padTuneVal').textContent = (settings.tune > 0 ? '+' : '') + settings.tune;
     document.getElementById('padDecay').value = Math.round(settings.decay * 100);
@@ -2119,6 +2125,10 @@ function selectPad(drum) {
 function setPad(drum, changes) {
     Object.assign(padSettings[drum], changes);
     sendPad(drum);
+    if (changes.voice !== undefined) {
+        const label = document.querySelector(`.pad[data-sound="${drum}"] .pad-label`);
+        if (label) label.textContent = padName(drum);
+    }
     if (drum === selectedPad) showPad();
 }
 
@@ -2132,10 +2142,13 @@ document.getElementById('padDecay').addEventListener('input', function(e) {
 });
 showPad();
 
-// Kits: the eight pads retuned together. A kit is a tune (semitones, pitch and length together, like tape) and a
-// decay for each pad, the same two things the header shows for the pad in hand; none marked is the plain kit.
+// Kits: the eight pads set together. A kit is a tune (semitones, pitch and length together, like tape) and a
+// decay for each pad, the two things the header shows for the pad in hand, and which of its two voices it plays,
+// which the pad's own name shows; none marked is the plain kit.
 // A first pass, not yet tuned by ear
 const KITS = {
+    // the second voice of every pad, as it comes
+    box:   { kick: [0, 1, 1], snare: [0, 1, 1], hihat: [0, 1, 1], clap: [0, 1, 1], tom1: [0, 1, 1], perc: [0, 1, 1], cymbal: [0, 1, 1], rim: [0, 1, 1] },
     tight: { kick: [0, 0.6],  snare: [2, 0.5],   hihat: [3, 0.4],  clap: [1, 0.5],  tom1: [2, 0.5],  perc: [3, 0.45], cymbal: [2, 0.4],  rim: [2, 0.6] },
     low:   { kick: [-4, 1],   snare: [-5, 1],    hihat: [-6, 1],   clap: [-4, 1],   tom1: [-7, 1],   perc: [-5, 1],   cymbal: [-7, 1],   rim: [-3, 1] },
     high:  { kick: [3, 0.8],  snare: [5, 0.7],   hihat: [7, 0.6],  clap: [4, 0.7],  tom1: [7, 0.7],  perc: [9, 0.7],  cymbal: [5, 0.6],  rim: [7, 0.7] },
@@ -2161,7 +2174,7 @@ function applyKit(name) {
     const kit = name ? KITS[name] : null;
     if (name && !kit) return false;
     Object.keys(padSettings).forEach(drum => {
-        setPad(drum, kit ? { tune: kit[drum][0], decay: kit[drum][1] } : { tune: 0, decay: 1 });
+        setPad(drum, kit ? { tune: kit[drum][0], decay: kit[drum][1], voice: kit[drum][2] || 0 } : { tune: 0, decay: 1, voice: 0 });
     });
     markKit(name || null);
     return true;
@@ -3718,7 +3731,14 @@ window.MK1 = (function() {
                 playDrum(drumType, true, typeof time === 'number' ? time : undefined, typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1); // skipRecording = true for API calls
             },
 
-            // One of the kits on screen by name (tight, low, high, odd), or 'plain' for every pad as it comes.
+            // Which of a pad's two voices it plays: 0 the first, 1 the second (boom, snap, bell, clave...)
+            setVoice: function(pad, voice) {
+                if (!isValidPad(pad)) return;
+                clearKit();
+                setPad(drumMap[pad - 1], { voice: voice ? 1 : 0 });
+            },
+
+            // One of the kits on screen by name (box, tight, low, high, odd), or 'plain' for every pad as it comes.
             // getKits lists them; getKit gives the one in use (null once a pad has been moved) and every pad's tune and decay
             setKit: function(name) {
                 const kit = String(name).toLowerCase();
