@@ -621,11 +621,16 @@ function updateSequencerUI() {
     });
 }
 
+// how long each note of the keys row is held, in steps. Half a step unless MK1.sequencer.setNote says otherwise;
+// kept beside sequencerSteps so undo, redo and the looper see the row they always saw
+const keyLengths = Array(16).fill(0.5);
+
 function clearPattern() {
     drums.forEach(drum => {
         sequencerSteps[drum] = Array(16).fill(0);
     });
     sequencerSteps.keys = Array(16).fill(null);
+    keyLengths.fill(0.5);
     updateSequencerUI();
 }
 
@@ -2193,7 +2198,7 @@ function scheduleSequencer(horizon) {
                 if (hit) playDrum(drum, false, time, hit === 2 ? ACCENT : 1);
             });
             const note = sequencerSteps.keys[step];
-            if (note !== null) playNote(midiFreq(note), { time, hold: stepLength * 0.5 });
+            if (note !== null) playNote(midiFreq(note), { time, hold: stepLength * keyLengths[step] });
 
             const run = seqRun;
             setTimeout(() => {
@@ -3633,12 +3638,13 @@ window.MK1 = (function() {
                 updatePatternCount();
             },
 
-            // the keys row: note like 'C4', or null to clear the step
-            setNote: function(step, note) {
+            // the keys row: note like 'C4', or null to clear the step. steps (optional, 0.25–16) is how long it is held
+            setNote: function(step, note, steps) {
                 if (!isValidStep(step)) return;
                 const freq = note ? noteFrequencies[note] : null;
                 if (note && !freq) return;
                 sequencerSteps.keys[step - 1] = freq ? freqMidi(freq) : null;
+                keyLengths[step - 1] = freq && typeof steps === 'number' ? clamp(steps, 0.25, 16) : 0.5;
                 const stepEl = document.querySelector(`.step[data-drum="keys"][data-index="${step - 1}"]`);
                 if (stepEl) paintStep(stepEl, sequencerSteps.keys[step - 1]);
                 updatePatternCount();

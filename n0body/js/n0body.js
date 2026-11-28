@@ -12,7 +12,6 @@
     const playBtn = $('playBtn');
     const setState = $('setState');
     const mindTag = $('mindTag');
-    const rate = $('rate');
     const air = $('air');
     const airBtn = $('airBtn');
     const airClock = $('airClock');
@@ -97,7 +96,12 @@
 
     function idleLine() {
         const m = memory();
-        return m.sets ? m.sets + (m.sets === 1 ? ' set' : ' sets') + ' so far' : 'no sets yet';
+        if (!m.sets) return 'no sets yet';
+        // n0body's own verdict on its last set, once it has one
+        const history = n0.knowledge.sessionHistory || [];
+        const last = history[history.length - 1];
+        const verdict = last && last.kept === true ? ' · kept the last one' : last && last.kept === false ? ' · let the last one go' : '';
+        return m.sets + (m.sets === 1 ? ' set' : ' sets') + ' so far' + verdict;
     }
 
     function showMemory() {
@@ -121,16 +125,6 @@
 
     playBtn.addEventListener('click', toggle);
 
-    // one word after a set, from whoever listened: it weighs more than anything n0body measures on its own
-    function say(value) {
-        if (!n0 || !n0.rateLastSet || !n0.rateLastSet(value)) return;
-        note = 'noted';
-        noteUntil = Date.now() + 3000;
-        update();
-    }
-    $('rateUp').addEventListener('click', () => say(1));
-    $('rateDown').addEventListener('click', () => say(-1));
-
     function update() {
         if (!n0) return;
         const s = n0.getStatus();
@@ -153,8 +147,6 @@
             line = idleLine();
         }
         if (setState.textContent !== line) setState.textContent = line;
-        // an older mind has no canRate: the two words stay hidden
-        rate.hidden = !s.canRate;
 
         showAir(airState());
         showMemory();
