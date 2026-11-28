@@ -3528,11 +3528,12 @@ window.MK1 = (function() {
     return {
         // === DRUMS ===
         drums: {
-            // velocity 0-1 is optional; 1 is a full hit, as before
-            hit: function(pad, velocity) {
+            // velocity 0-1 is optional; 1 is a full hit, as before. time (optional) is an exact moment on the audio
+            // clock, usually from MK1.sequencer.timeOf: a hit played over the pattern, in time with it
+            hit: function(pad, velocity, time) {
                 if (!isValidPad(pad)) return;
                 const drumType = drumMap[pad - 1];
-                playDrum(drumType, true, undefined, typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1); // skipRecording = true for API calls
+                playDrum(drumType, true, typeof time === 'number' ? time : undefined, typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1); // skipRecording = true for API calls
             },
 
             // semitones, -12 to 12; pitch and length move together, like tape
@@ -3550,13 +3551,27 @@ window.MK1 = (function() {
 
         // === SYNTH ===
         synth: {
-            // velocity 0-1 is optional; without it notes play at full level, as before
-            play: function(note, duration, velocity) {
+            // velocity 0-1 is optional; without it notes play at full level, as before. time (optional) is an exact
+            // moment on the audio clock: the key is played then, and lights then, over whatever the pattern is doing
+            play: function(note, duration, velocity, time) {
                 const freq = noteFrequencies[note];
                 if (!freq) return;
 
                 // held for duration seconds, then the release; without one it's a pluck
-                playNote(freq, { skipRecording: true, hold: duration > 0 ? duration : 0, velocity: typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1 });
+                const opts = { skipRecording: true, hold: duration > 0 ? duration : 0, velocity: typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1 };
+                if (typeof time === 'number') opts.time = time;
+                playNote(freq, opts);
+            },
+
+            // which octave the keys on screen show (2–6, the c of the left key): whoever plays through the API
+            // can bring the keyboard to where it is playing, so the keys it presses are seen
+            setOctave: function(octave) {
+                if (typeof octave !== 'number') return;
+                shiftOctave(Math.round(octave) - (4 + octaveShift));
+            },
+
+            getOctave: function() {
+                return 4 + octaveShift;
             },
 
             stop: function() {
@@ -3690,6 +3705,22 @@ window.MK1 = (function() {
 
             isPlaying: function() {
                 return isPlaying;
+            },
+
+            // when the running sequencer next reaches step (1-16), on the audio clock, swing included; null when stopped.
+            // With synth.play and drums.hit it lets a player land on the pattern without being written into it
+            timeOf: function(step) {
+                if (!isValidStep(step) || !isPlaying || !audioContext) return null;
+                const stepLength = 60 / parseInt(document.getElementById('tempo').value) / 4;
+                const index = step - 1;
+                let time = nextStepTime + ((index - currentStep + 16) % 16) * stepLength + (index % 2 ? swing * 0.5 * stepLength : 0);
+                if (time < audioContext.currentTime + 0.01) time += 16 * stepLength;
+                return time;
+            },
+
+            // the length of a step in seconds at the current tempo
+            stepLength: function() {
+                return 60 / parseInt(document.getElementById('tempo').value) / 4;
             },
 
             // 0-1: straight to an MPC's 75%
