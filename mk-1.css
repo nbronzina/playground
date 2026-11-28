@@ -240,6 +240,35 @@
     gap: 4px;
 }
 
+.kits {
+    flex-wrap: nowrap;
+    margin-right: auto;
+}
+
+.kit-btn {
+    padding: 0 0.3rem;
+}
+
+/* on a narrower screen the kits and the pad's two sliders don't share a line: the sliders drop under, and the
+   pads, which take what is left of the module, give up that much height */
+.module-drums .module-header-row {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+}
+
+.module-drums .pad-edit {
+    margin-left: auto;
+}
+
+/* the name keeps the width of the longest pad, so choosing another pad never moves the line */
+.module-drums .pad-edit-name {
+    min-width: 3.3rem;
+}
+
+.module-drums .pad-edit .header-control input[type="range"] {
+    width: clamp(3.5rem, 4.2vw, 4.5rem);
+}
+
 .sound-btn {
     height: 1.2rem;
     padding: 0 0.5rem;

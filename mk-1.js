@@ -2122,13 +2122,55 @@ function setPad(drum, changes) {
     if (drum === selectedPad) showPad();
 }
 
-document.getElementById('padTune').addEventListener('input', function() {
+document.getElementById('padTune').addEventListener('input', function(e) {
     setPad(selectedPad, { tune: parseInt(this.value, 10) });
+    if (e.isTrusted) clearKit();
 });
-document.getElementById('padDecay').addEventListener('input', function() {
+document.getElementById('padDecay').addEventListener('input', function(e) {
     setPad(selectedPad, { decay: parseInt(this.value, 10) / 100 });
+    if (e.isTrusted) clearKit();
 });
 showPad();
+
+// Kits: the eight pads retuned together. A kit is a tune (semitones, pitch and length together, like tape) and a
+// decay for each pad, the same two things the header shows for the pad in hand; none marked is the plain kit.
+// A first pass, not yet tuned by ear
+const KITS = {
+    tight: { kick: [0, 0.6],  snare: [2, 0.5],   hihat: [3, 0.4],  clap: [1, 0.5],  tom1: [2, 0.5],  perc: [3, 0.45], cymbal: [2, 0.4],  rim: [2, 0.6] },
+    low:   { kick: [-4, 1],   snare: [-5, 1],    hihat: [-6, 1],   clap: [-4, 1],   tom1: [-7, 1],   perc: [-5, 1],   cymbal: [-7, 1],   rim: [-3, 1] },
+    high:  { kick: [3, 0.8],  snare: [5, 0.7],   hihat: [7, 0.6],  clap: [4, 0.7],  tom1: [7, 0.7],  perc: [9, 0.7],  cymbal: [5, 0.6],  rim: [7, 0.7] },
+    odd:   { kick: [-2, 1],   snare: [4, 0.55],  hihat: [-5, 1],   clap: [-7, 1],   tom1: [9, 0.45], perc: [-9, 1],   cymbal: [3, 0.5],  rim: [-12, 1] }
+};
+let currentKit = null;
+
+function markKit(name) {
+    currentKit = name;
+    document.querySelectorAll('.kit-btn').forEach(b => {
+        const on = b.dataset.kit === name;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+}
+
+function clearKit() {
+    if (currentKit) markKit(null);
+}
+
+// a kit's name, or nothing for the plain kit
+function applyKit(name) {
+    const kit = name ? KITS[name] : null;
+    if (name && !kit) return false;
+    Object.keys(padSettings).forEach(drum => {
+        setPad(drum, kit ? { tune: kit[drum][0], decay: kit[drum][1] } : { tune: 0, decay: 1 });
+    });
+    markKit(name || null);
+    return true;
+}
+
+document.querySelectorAll('.kit-btn').forEach(btn => {
+    // the kit in use, pressed again, goes back to the plain one
+    btn.addEventListener('click', () => applyKit(currentKit === btn.dataset.kit ? null : btn.dataset.kit));
+});
 
 document.querySelectorAll('.pad').forEach(pad => {
     addPressHandler(pad, function() {
@@ -3459,6 +3501,7 @@ document.getElementById('clearAllBtn').addEventListener('click', () => {
         input.value = input.defaultValue;
         input.dispatchEvent(new Event('input'));
     });
+    applyKit(null);
 
     document.getElementById('downloadBtn').style.display = 'none';
 
@@ -3675,15 +3718,32 @@ window.MK1 = (function() {
                 playDrum(drumType, true, typeof time === 'number' ? time : undefined, typeof velocity === 'number' ? clamp(velocity, 0, 1) : 1); // skipRecording = true for API calls
             },
 
+            // One of the kits on screen by name (tight, low, high, odd), or 'plain' for every pad as it comes.
+            // getKits lists them; getKit gives the one in use (null once a pad has been moved) and every pad's tune and decay
+            setKit: function(name) {
+                const kit = String(name).toLowerCase();
+                return applyKit(kit === 'plain' ? null : kit);
+            },
+
+            getKits: function() {
+                return Object.keys(KITS);
+            },
+
+            getKit: function() {
+                return { name: currentKit, pads: JSON.parse(JSON.stringify(padSettings)) };
+            },
+
             // semitones, -12 to 12; pitch and length move together, like tape
             setTune: function(pad, semitones) {
                 if (!isValidPad(pad)) return;
+                clearKit();
                 setPad(drumMap[pad - 1], { tune: Math.round(clamp(semitones, -12, 12)) });
             },
 
             // 0.2-1 of the pad's natural length
             setDecay: function(pad, value) {
                 if (!isValidPad(pad)) return;
+                clearKit();
                 setPad(drumMap[pad - 1], { decay: clamp(value, 0.2, 1) });
             }
         },
