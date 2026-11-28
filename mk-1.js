@@ -3976,6 +3976,40 @@ window.MK1 = (function() {
                 updateSlotUI();
             },
 
+            // Plays a piece of a slot's audio once: from `offset` seconds into the loop, `duration` seconds long, at an exact
+            // moment on the audio clock. rate (0.25-4, optional) plays it slower and lower or faster and higher, like tape;
+            // level 0-1. The loop itself doesn't have to be playing: this is how a caught loop is chopped
+            playSlice: function(slot, offset, duration, time, rate, level) {
+                const key = this._normalizeSlot(slot);
+                if (!key || !audioContext || !loopBus) return false;
+                const buffer = loopSlots[key].audioBuffer;
+                if (!buffer || !(duration > 0)) return false;
+
+                const length = slotLength(loopSlots[key]);
+                const from = ((offset || 0) % length + length) % length;
+                const speed = typeof rate === 'number' ? clamp(rate, 0.25, 4) : 1;
+                const span = Math.min(duration, (length - from) / speed);
+                const when = Math.max(typeof time === 'number' ? time : 0, audioContext.currentTime);
+                const edge = Math.min(0.004, span / 4);
+
+                const source = audioContext.createBufferSource();
+                source.buffer = buffer;
+                source.playbackRate.value = speed;
+                // a few milliseconds of fade at each end: a slice cut mid-wave would click
+                const gain = audioContext.createGain();
+                const top = typeof level === 'number' ? clamp(level, 0, 1) : 1;
+                gain.gain.setValueAtTime(0, when);
+                gain.gain.linearRampToValueAtTime(top, when + edge);
+                gain.gain.setValueAtTime(top, when + span - edge);
+                gain.gain.linearRampToValueAtTime(0, when + span);
+                source.connect(gain);
+                gain.connect(loopBus);
+                source.onended = () => { source.disconnect(); gain.disconnect(); };
+                source.start(when, from, span * speed);
+                source.stop(when + span + 0.01);
+                return true;
+            },
+
             // Stop a specific slot. time (optional): an exact moment on the audio clock, so a loop can leave on a bar line
             stop: function(slot, time) {
                 const normalizedSlot = this._normalizeSlot(slot);
