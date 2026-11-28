@@ -179,6 +179,8 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - Sequencer: 8 drum tracks × 16 steps (a step: on, accent, off) plus a keys row (a step takes the last note played), swing up to an MPC's 75%, on the lookahead scheduler, undo / redo
 - Looper: 4 slots (A/B/C/D), rec manual, play+rec with the pattern, add layer (whole cycles), undo layer, play / play all, clear, mic input. Takes are recorded uncompressed before the limiter by the recorder worklet, between exact frames; a layer is summed onto the loop sample for sample; download and export all as 16-bit .wav with the master's ceiling. Recording a slot doesn't capture the other slots
 - FX: distortion → crush → chorus as inserts (dry/wet crossfades, chorus stereo), then reverb (darkening tail, 20 ms pre-delay, lows kept dry) and delay (dotted eighth at the tempo, ping-pong, darker repeats, lows kept dry) as sends; filter (log slider, 100 Hz–10 kHz), volume. Every slider glides. Tempo 60–200, default 120
+- Keys sound: every note has its own filter, opened by the attack and by how hard it is played. reso (how sharply it rings; 13% is the plain sound) and open (how far it opens; 50% is the plain sound) set it, move swings it slowly for all notes at once (one sine, once every four bars at the tempo, up to an octave and a half either way), glide slides each note in from the one before (0–500 ms; notes that start together don't slide into each other; not on string). duck pushes the keys down as the kick lands and lets them back behind it (keys only: they go through keysBus on their way to the master). All five are at rest by default: mk-1 sounds as it did until one is moved
+- Sliders: attack · release · glide under the keys; fx + tempo is three columns (tempo volume duck / reverb delay chorus / filter reso open / move distort crush), two on a phone
 - Vibe: 8×4 spectrum matrix; waveform display
 - Modulation: driftLFO → subOsc.detune (tape wobble, 0.1–0.3 Hz, ±15 cents)
 - Modulation: lfoGain → formant detune (slow organic movement, 1–2 Hz, ±20 cents)
@@ -188,6 +190,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - MK1 additions, all optional: synth.play(note, duration, velocity), drums.hit(pad, velocity), drums.setTune / setDecay, sequencer.setAccent / setNote(step, note, steps) / getNote / setSwing / getSwing (steps: how long a keys-row note is held, half a step by default, up to 64). fx.setFilter keeps its linear 100–20000 Hz meaning
 - Playing over the pattern through MK1 (n0body does): sequencer.timeOf(step) gives the moment on the audio clock the running sequencer next reaches a step, swing included (null when stopped), sequencer.stepLength() the length of a step; synth.play(note, duration, velocity, time) and drums.hit(pad, velocity, time) take that moment, and the key lights when it sounds. synth.setOctave(2–6) / getOctave() move the keys on screen
 - MK1.looper.capture(slot, bars) → Promise: records exactly 1–8 bars of what is sounding into a slot, from the next bar line of the running pattern to another, to the sample (false when the sequencer is stopped or a recording is under way). looper.play(slot, time) and looper.stop(slot, time) take an optional exact moment, so a loop comes in and leaves on a bar line. looper.playSlice(slot, offset, duration, time, rate, level) plays a piece of a slot once at an exact moment, with a 4 ms fade at each end; rate plays it lower or higher like tape. A caught loop is chopped with it
+- MK1.synth.setGlide / setResonance / setOpen and MK1.fx.setDuck / setMove, all 0–1, move the same sliders
 - MK1.master.listen(fn) → stop(): fn gets { t, rms, peak, low, high, quiet, onsets } twice a second from listener-processor.js, fed after the limiter and the ceiling. The node is created on the first call and has no output; someone playing mk-1 by hand never loads it
 
 **mk-2**
@@ -249,6 +252,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 
 - 2026-11-28 · n0body listens: mk-1 reports its master in numbers (listener-processor.js) only to whoever asks through MK1.master.listen. Nothing is recorded
 - 2026-11-28 · n0body plays the keys over the pattern, not into it: mk-1 tells when a step comes (sequencer.timeOf) and takes notes and hits at an exact time. The keys row stays for whoever writes a melody on purpose
+- 2026-11-28 · mk-1 gets five ways to make the keys less plain (duck, move, glide, reso, open), at rest by default so the instrument sounds as it did; no new rows on screen, the fx grid goes to three columns
 - 2026-11-28 · n0body's page asked for one word after a set (more of this / not this) for an afternoon. Removed the same day: n0body is director and musician, it decides what it keeps. No one rates it
 
 ## Collaborators

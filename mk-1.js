@@ -194,6 +194,18 @@ let audioReady = null;
 let audioLoaded = false;
 // cents, into every synth oscillator's detune: MIDI pitch bend plus the mod wheel's vibrato
 let pitchBus = null;
+// every note of the keys goes through here on its way to the master, so the kick can push them down for a moment
+let keysBus = null;
+// one slow sine for all the notes: it moves each note's filter, once every four bars
+let moveLfo = null;
+let moveBus = null;
+let duckAmount = 0;
+let moveAmount = 0;
+let glideTime = 0;
+let keyResonance = 2;
+let keyOpen = 1;
+let lastKeyFreq = 0;
+let lastKeyTime = -1;
 let pitchBend = null;
 let vibratoDepth = null;
 // two seconds of noise, looped by a held noise note
@@ -840,12 +852,24 @@ function animateVibeMatrix() {
 
 animateVibeMatrix();
 
+// how far the slow movement swings a note's filter at full: an octave and a half either way
+const MOVE_CENTS = 1800;
+
 function initSystem() {
     if (!audioContext) {
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
 
         masterGain = audioContext.createGain();
         masterGain.gain.value = AUDIO_CONSTANTS.MASTER_VOLUME;
+
+        keysBus = audioContext.createGain();
+        keysBus.connect(masterGain);
+        moveLfo = audioContext.createOscillator();
+        moveLfo.frequency.value = parseInt(document.getElementById('tempo').value) / 60 / 16;
+        moveBus = audioContext.createGain();
+        moveBus.gain.value = moveAmount * MOVE_CENTS;
+        moveLfo.connect(moveBus);
+        moveLfo.start();
 
         pitchBus = audioContext.createGain();
         pitchBend = audioContext.createConstantSource();
@@ -1250,6 +1274,12 @@ function playDrum(type, skipRecording = false, time, velocity = 1, variant) {
 
     const now = Math.max(time || 0, audioContext.currentTime);
     flash(document.querySelector(`[data-sound="${type}"]`), now, 150);
+
+    // the keys step back as the kick lands and come up again behind it: the two breathe together
+    if (type === 'kick' && duckAmount > 0 && keysBus) {
+        keysBus.gain.setTargetAtTime(1 - 0.85 * duckAmount * (0.5 + 0.5 * velocity), now, 0.004);
+        keysBus.gain.setTargetAtTime(1, now + 0.045, 0.09);
+    }
 
     if (!skipRecording && (isRecording || isOverdub)) {
         loopSlots[recordingSlot].loop.push({
@@ -1726,9 +1756,27 @@ function playNote(freq, opts = {}) {
     const nodes = voice.nodes;
     const sources = voice.sources;
 
+    // glide: the note starts where the one before it was and slides to its own pitch. Notes that start together
+    // (a chord) don't slide into each other
+    let glide = null;
+    const together = Math.abs(now - lastKeyTime) < 0.02;
+    if (glideTime > 0 && lastKeyFreq > 0 && lastKeyFreq !== freq && !together && wave !== 'string') {
+        glide = audioContext.createConstantSource();
+        glide.offset.setValueAtTime(1200 * Math.log2(lastKeyFreq / freq), now);
+        glide.offset.linearRampToValueAtTime(0, now + glideTime);
+        glide.start(now);
+        glide.stop(now + glideTime + 0.05);
+        nodes.push(glide);
+    }
+    if (!together) {
+        lastKeyFreq = freq;
+        lastKeyTime = now;
+    }
+
     const bend = osc => {
         pitchBus.connect(osc.detune);
         voice.links.push([pitchBus, osc.detune]);
+        if (glide) glide.connect(osc.detune);
     };
 
     const outputGain = audioContext.createGain();
@@ -1740,10 +1788,12 @@ function playNote(freq, opts = {}) {
     // Opens with the attack, harder notes open further, and settles while the note is held
     const filter = audioContext.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 2;
+    filter.Q.value = keyResonance;
     const filterBase = Math.min(freq * 1.5, 800);
     const filterTop = Math.min(freq * 8, 12000);
-    const filterPeak = filterBase + (filterTop - filterBase) * (0.35 + 0.65 * velocity);
+    const filterPeak = Math.min(16000, filterBase + (filterTop - filterBase) * (0.35 + 0.65 * velocity) * keyOpen);
+    moveBus.connect(filter.detune);
+    voice.links.push([moveBus, filter.detune]);
     filter.frequency.setValueAtTime(filterBase, now);
     filter.frequency.linearRampToValueAtTime(filterPeak, now + attack * 0.8 + 0.001);
     filter.frequency.setTargetAtTime(filterBase + (filterPeak - filterBase) * 0.35, now + attack * 0.8 + 0.001, 0.25);
@@ -1753,7 +1803,7 @@ function playNote(freq, opts = {}) {
     saturator.curve = curves.tanh18;
     saturator.connect(filter);
     filter.connect(outputGain);
-    outputGain.connect(masterGain);
+    outputGain.connect(keysBus);
     nodes.push(saturator);
 
     let stringNode = null;
@@ -2648,6 +2698,41 @@ document.getElementById('tempo').addEventListener('input', function() {
     document.getElementById('tempoVal').textContent = this.value;
     document.getElementById('tempoStatus').textContent = this.value;
     syncDelay();
+    if (moveLfo) setParam(moveLfo.frequency, parseInt(this.value) / 60 / 16);
+});
+
+function applyGlide(v) {
+    glideTime = v * 0.5;
+    document.getElementById('glideVal').textContent = Math.round(glideTime * 1000) + 'ms';
+}
+
+function applyDuck(v) {
+    duckAmount = v;
+    document.getElementById('duckVal').textContent = Math.round(v * 100) + '%';
+    if (v === 0 && keysBus) setParam(keysBus.gain, 1);
+}
+
+function applyMove(v) {
+    moveAmount = v;
+    document.getElementById('moveVal').textContent = Math.round(v * 100) + '%';
+    if (moveBus) setParam(moveBus.gain, v * MOVE_CENTS);
+}
+
+// 13% is the resonance every note had before there was a control; 50% the opening
+function applyReso(v) {
+    keyResonance = 0.5 + v * 11.5;
+    document.getElementById('resoVal').textContent = Math.round(v * 100) + '%';
+}
+
+function applyOpen(v) {
+    keyOpen = v * 2;
+    document.getElementById('openVal').textContent = Math.round(v * 100) + '%';
+}
+
+[['glide', applyGlide], ['duck', applyDuck], ['move', applyMove], ['reso', applyReso], ['open', applyOpen]].forEach(([id, apply]) => {
+    const slider = document.getElementById(id);
+    slider.addEventListener('input', () => apply(slider.value / 100));
+    apply(slider.value / 100);
 });
 
 document.getElementById('swing').addEventListener('input', function() {
@@ -3599,6 +3684,27 @@ window.MK1 = (function() {
                 if (display) display.textContent = ms + 'ms';
             },
 
+            // 0-1: how long a note takes to slide from the one before it (0-500 ms). 0 is no glide
+            setGlide: function(value) {
+                const v = clamp(value, 0, 1);
+                document.getElementById('glide').value = Math.round(v * 100);
+                applyGlide(v);
+            },
+
+            // 0-1: how sharply each note's filter rings. 0.13 is what every note had before
+            setResonance: function(value) {
+                const v = clamp(value, 0, 1);
+                document.getElementById('reso').value = Math.round(v * 100);
+                applyReso(v);
+            },
+
+            // 0-1: how far each note's filter opens with its attack. 0.5 is what every note had before; 0 stays closed
+            setOpen: function(value) {
+                const v = clamp(value, 0, 1);
+                document.getElementById('open').value = Math.round(v * 100);
+                applyOpen(v);
+            },
+
             setRelease: function(value) {
                 // 0-1 maps to 50-2000ms
                 const ms = Math.round(50 + clamp(value, 0, 1) * 1950);
@@ -3789,6 +3895,20 @@ window.MK1 = (function() {
                 const display = document.getElementById('distortVal');
                 if (slider) slider.value = Math.round(v * 100);
                 if (display) display.textContent = Math.round(v * 100) + '%';
+            },
+
+            // 0-1: how far the keys step back each time the kick lands
+            setDuck: function(value) {
+                const v = clamp(value, 0, 1);
+                document.getElementById('duck').value = Math.round(v * 100);
+                applyDuck(v);
+            },
+
+            // 0-1: a slow swing of every note's filter, once every four bars at the tempo
+            setMove: function(value) {
+                const v = clamp(value, 0, 1);
+                document.getElementById('move').value = Math.round(v * 100);
+                applyMove(v);
             },
 
             setChorus: function(value) {
