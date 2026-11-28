@@ -487,7 +487,7 @@ input[type="range"]::-moz-range-thumb {
 
 .envelope {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.5rem;
     margin-top: 1rem;
 }
@@ -499,7 +499,7 @@ input[type="range"]::-moz-range-thumb {
 
 .fx-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.25rem 1.5rem;
 }
 
@@ -1100,6 +1100,12 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 480px) {
+    /* three columns of sliders don't fit a phone: a label would run into its value */
+    .envelope,
+    .fx-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .seq-row {
         grid-template-columns: 3.5rem 1fr;
         margin-bottom: 8px;
