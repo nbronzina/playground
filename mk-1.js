@@ -187,6 +187,7 @@ const LIMITER = {
 let audioContext;
 let masterGain;
 let analyser;
+let listenerModule = null;
 let loopBus;
 let isActive = false;
 let audioReady = null;
@@ -3810,6 +3811,37 @@ window.MK1 = (function() {
 
             getVolume: function() {
                 return masterGain ? masterGain.gain.value : 0.7;
+            },
+
+            // fn gets { t, rms, peak, low, high, quiet, onsets } twice a second: the master as it goes out, after the limiter.
+            // The worklet only exists while someone listens. Returns a function that stops it
+            listen: function(fn) {
+                if (typeof fn !== 'function') return function() {};
+                let node = null;
+                let stopped = false;
+                Promise.resolve(audioLoaded ? null : initSystem()).then(function() {
+                    if (stopped || !audioContext || !audioContext.audioWorklet || !analyser) return;
+                    if (!listenerModule) listenerModule = audioContext.audioWorklet.addModule('listener-processor.js');
+                    return listenerModule.then(function() {
+                        if (stopped) return;
+                        node = new AudioWorkletNode(audioContext, 'listener-processor', { numberOfOutputs: 0 });
+                        node.port.onmessage = function(e) {
+                            const d = e.data;
+                            fn({ t: d.t, rms: d.rms, peak: d.peak, low: d.low, high: d.high, quiet: d.quiet,
+                                onsets: Array.prototype.slice.call(d.onsets, 0, d.count) });
+                        };
+                        analyser.connect(node);
+                    });
+                }).catch(function(e) {
+                    console.warn('[MK1] listener failed:', e);
+                });
+                return function() {
+                    stopped = true;
+                    if (!node) return;
+                    try { analyser.disconnect(node); } catch (e) { /* already gone */ }
+                    node.port.onmessage = null;
+                    node = null;
+                };
             }
         },
 
