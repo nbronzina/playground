@@ -265,8 +265,20 @@
     min-width: 3.3rem;
 }
 
+.module-drums .pad-edit {
+    gap: 0.75rem;
+}
+
+.module-drums .module-header-row {
+    column-gap: 0.75rem;
+}
+
+.module-drums .header-control {
+    gap: 0.45rem;
+}
+
 .module-drums .pad-edit .header-control input[type="range"] {
-    width: clamp(3.5rem, 4.2vw, 4.5rem);
+    width: clamp(3.5rem, 4.2vw, 4rem);
 }
 
 .sound-btn {
