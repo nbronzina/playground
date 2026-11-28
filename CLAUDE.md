@@ -55,6 +55,7 @@ playground/
 ├── karplus-strong-processor.js   — mk-1 "string" wave: starts and stops on its frame, allpass-tuned
 ├── bitcrusher-processor.js       — mk-1 crush fx: bits and sample rate
 ├── recorder-processor.js         — mk-1 looper: uncompressed takes between exact frames
+├── listener-processor.js         — mk-1's master in numbers for n0body: level, weight, air, where the hits fall. Only runs while someone listens
 ├── mk-2.html                     — markup + inline JS
 ├── mk-2.css
 ├── vinyl-playback-processor.js   — mk-2 deck playback: variable rate, scratch, 4 ms crossfade on jumps
@@ -82,7 +83,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - Vanilla JS — no React, no Vue, no frameworks
 - CSS — no Tailwind, no preprocessors
 - Zero npm dependencies
-- AudioWorklet for custom DSP (5 processors)
+- AudioWorklet for custom DSP (6 processors)
 - OfflineAudioContext only to render mk-2's demo record
 - Web MIDI input in mk-1, setSinkId cue output in mk-2
 - GitHub Pages for deployment
@@ -185,6 +186,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - on air: one click sends mk-1's master (after the limiter) to mk-air, no mic; end takes two presses, as in mk-2 and mk-air. MK1.air.start({name}) / stop() / status() for n0body's page
 - mk-1.html?embed (inside a frame) shows only the console: n0body's page brings the header, the lamp and the footer
 - MK1 additions, all optional: synth.play(note, duration, velocity), drums.hit(pad, velocity), drums.setTune / setDecay, sequencer.setAccent / setNote / getNote / setSwing / getSwing. fx.setFilter keeps its linear 100–20000 Hz meaning
+- MK1.master.listen(fn) → stop(): fn gets { t, rms, peak, low, high, quiet, onsets } twice a second from listener-processor.js, fed after the limiter and the ceiling. The node is created on the first call and has no output; someone playing mk-1 by hand never loads it
 
 **mk-2**
 - Two decks: grab the disc to scratch, let go and it keeps spinning; click the groove or the timeline to drop the needle; motor spin-up and brake; 33 / 45; pitch ±8; restart; « » 10 s; eject; load
@@ -210,6 +212,7 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 **n0body**
 - n0body is nicolás's, newborn and learning. Its card stays on the home's airtists shelf without a link (piece-still: no lift), only "listen on mk-air" is one; it's not in the footer, about or the sitemap, and its page says noindex. Nicolás opens it by its address
 - Its page lives here (n0body/): play·ground header with the set (state · mood · time · bpm, or how many sets so far), play / stop, on air, know how; mk-1 below, console only, filling the screen
+- When a set ends the set line offers two words, "more of this" and "not this": one click calls n0body.rateLastSet and the words go until the next set. Hidden when the mind doesn't report canRate
 - The mind is the n0body repo's dist/n0body.js, served at /n0body/dist/n0body.js on the same origin and loaded into mk-1's frame; what it learns and the groq key stay in localStorage, shared across the origin
 - Playing and being on air are separate, and on air is whoever is at the page's call: play starts a set, stop plays the outro (space toggles); on air is its own button (the lamp, with time, listeners and the link; end takes two presses) and a set ending doesn't take n0body off air. No modal: the groq key (optional, "mind") and "forget what it learned" (two presses) live in know how
 - The old address, nbronzina.github.io/n0body/, redirects here, keeping the query
@@ -241,6 +244,9 @@ Serve over http to work locally (`python3 -m http.server`): AudioWorklet does no
 - 2026-10-24 · n0body playing and n0body on air are two things: play never puts it on air; going on air is a separate button, a person's decision
 - 2026-10-24 · n0body is only nicolás's, and simply so: the card stays without a link and the page isn't linked anywhere; no keys, no doors
 - 2026-10-24 · Copy: the home's closing line names no piece ("make it. be inside it. put it on air. then it's gone."); the cards name them. n0body's card reads like an anonymous artist's bio: not the system, not that it's new or learning, not what it sounds like ("nobody has seen n0body. it shows up late, plays one set and leaves nothing behind." · ai · no releases). Where about or the help explain it: an agent that plays mk-1 and goes on air "some nights"; no copy says it plays by itself or that every set goes out
+
+- 2026-11-28 · n0body listens: mk-1 reports its master in numbers (listener-processor.js) only to whoever asks through MK1.master.listen. Nothing is recorded
+- 2026-11-28 · n0body's page asks for one word after a set (more of this / not this). It is the only place a person's judgment enters what n0body learns
 
 ## Collaborators
 

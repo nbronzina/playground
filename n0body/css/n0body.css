@@ -94,6 +94,34 @@
     color: var(--text-secondary);
 }
 
+.rate {
+    display: inline-flex;
+    gap: 1rem;
+}
+
+.rate[hidden] {
+    display: none;
+}
+
+.rate-btn {
+    background: none;
+    border: 0;
+    /* a taller target than the line it sits on, without making the header taller */
+    padding: .5rem 0;
+    margin: -.5rem 0;
+    font: inherit;
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: .2em;
+    cursor: pointer;
+}
+
+.rate-btn:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+}
+
 .mind-tag::before {
     content: '';
     display: inline-block;

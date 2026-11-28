@@ -12,6 +12,7 @@
     const playBtn = $('playBtn');
     const setState = $('setState');
     const mindTag = $('mindTag');
+    const rate = $('rate');
     const air = $('air');
     const airBtn = $('airBtn');
     const airClock = $('airClock');
@@ -120,6 +121,16 @@
 
     playBtn.addEventListener('click', toggle);
 
+    // one word after a set, from whoever listened: it weighs more than anything n0body measures on its own
+    function say(value) {
+        if (!n0 || !n0.rateLastSet || !n0.rateLastSet(value)) return;
+        note = 'noted';
+        noteUntil = Date.now() + 3000;
+        update();
+    }
+    $('rateUp').addEventListener('click', () => say(1));
+    $('rateDown').addEventListener('click', () => say(-1));
+
     function update() {
         if (!n0) return;
         const s = n0.getStatus();
@@ -142,6 +153,8 @@
             line = idleLine();
         }
         if (setState.textContent !== line) setState.textContent = line;
+        // an older mind has no canRate: the two words stay hidden
+        rate.hidden = !s.canRate;
 
         showAir(airState());
         showMemory();
