@@ -233,6 +233,46 @@
     }
 }
 
+.sounds {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.sound-btn {
+    height: 1.2rem;
+    padding: 0 0.5rem;
+    background: transparent;
+    border: 1px solid var(--border-secondary);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1;
+    text-transform: lowercase;
+    cursor: pointer;
+}
+
+.sound-btn:hover,
+.sound-btn:focus-visible {
+    border-color: var(--text-primary);
+    color: var(--text-primary);
+}
+
+.sound-btn.selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 600;
+}
+
+@media (pointer: coarse) {
+    .sound-btn {
+        height: 2.5rem;
+        padding: 0 0.75rem;
+    }
+}
+
 .octave-val {
     min-width: 2rem;
     text-align: center;
@@ -1100,6 +1140,20 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 480px) {
+    .module-wave .module-header-row {
+        flex-wrap: wrap;
+    }
+
+    .sounds {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .sound-btn {
+        padding: 0;
+    }
+
     /* three columns of sliders don't fit a phone: a label would run into its value */
     .envelope,
     .fx-grid {
